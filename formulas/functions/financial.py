@@ -1221,16 +1221,16 @@ def _xnpv(values, dates=None, min_date=0):
 
     values, dates = tuple(map(replace_empty, (values, dates)))
     _ = lambda x: np.array(text2num(replace_empty(x)), float).ravel()
+    values = _(values)
     if dates is None:
-        values = _(values)
         t = np.arange(1, values.shape[0] + 1)
     else:
         dates = np.floor(_(dates))
-        i = np.argsort(dates)
-        values, dates = _(values)[i], dates[i]
         if len(values) != len(dates) or (dates <= min_date).any() or \
                 (dates >= 2958466).any():
             return lambda rate: Error.errors['#NUM!'], None
+        i = np.argsort(dates)
+        values, dates = values[i], dates[i]
         t = (dates - dates[0]) / 365
 
     def func(rate):
