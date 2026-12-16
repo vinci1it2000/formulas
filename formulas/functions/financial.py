@@ -1378,6 +1378,12 @@ FUNCTIONS['PPMT'] = wrap_ufunc(xppmt, **_kw)
 def xrate(nper, pmt, pv, fv=0, type=0, guess=0.1):
     with np.errstate(over='ignore'):
         import numpy_financial as npf
+        # Start above the positive root to avoid convergence to -1.
+        # The perpetuity rate uses the balance after the first payment.
+        if type == 1 and fv == 0 and nper > 1 and pv + pmt and guess >= 0:
+            upper = -pmt / (pv + pmt)
+            if upper * (nper - 1) > 1 and guess < upper:
+                guess = upper
         return npf.rate(
             nper, pmt, pv, fv=fv, when=type, guess=guess, maxiter=1000
         )
