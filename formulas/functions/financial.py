@@ -1359,9 +1359,15 @@ FUNCTIONS['CUMPRINC'] = wrap_func(
 
 _kw = {'input_parser': convert2float}
 FUNCTIONS['PV'] = wrap_ufunc(functools.partial(_npf, 'pv'), **_kw)
-FUNCTIONS['IPMT'] = wrap_ufunc(functools.partial(
-    _npf, 'ipmt', freturn=lambda x: x > 0 and Error.errors['#NUM!'] or x,
-), **_kw)
+
+
+def xipmt(rate, per, nper, pv, fv=0, type=0):
+    if per < 1 or per > nper:
+        return Error.errors['#NUM!']
+    return _npf('ipmt', rate, per, nper, pv, fv, type)
+
+
+FUNCTIONS['IPMT'] = wrap_ufunc(xipmt, **_kw)
 FUNCTIONS['PMT'] = wrap_ufunc(functools.partial(_npf, 'pmt'), **_kw)
 
 
