@@ -1443,15 +1443,17 @@ FUNCTIONS['_XLFN.MIRR'] = FUNCTIONS['MIRR'] = wrap_ufunc(
 
 
 def _newton(f, df, x, tol=.0000001):
-    xmin = tol - 1
     with np.errstate(divide='ignore', invalid='ignore'):
         for _ in range(100):
             dx = f(x) / df(x)
             if not np.isfinite(dx):
                 break
-            if abs(dx) <= tol:
+            if abs(dx) <= tol * min(1, 1 + x):
                 return x
-            x = max(xmin, x - dx)
+            # Keep a positive discount factor when Newton overshoots.
+            x = x - dx if x - dx > -1 else (x - 1) / 2
+            if x <= -1:
+                break
     return Error.errors['#NUM!']
 
 
