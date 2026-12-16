@@ -52,7 +52,7 @@ def _xcoup(settlement, maturity, frequency, basis=0):
     if monthrange(maturity[0], maturity[1])[1] == maturity[2]:
         dt = relativedelta(months=12 // frequency, day=31)
     else:
-        dt = relativedelta(months=12 // frequency)
+        dt = relativedelta(months=12 // frequency, day=maturity[2])
     d = xdate2date(*maturity)
     settlement = xdate2date(*settlement)
 
