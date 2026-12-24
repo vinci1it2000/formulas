@@ -1211,6 +1211,27 @@ FUNCTIONS['DOLLARDE'] = wrap_ufunc(xdollarde, input_parser=lambda *a: a)
 FUNCTIONS['DOLLARFR'] = wrap_ufunc(xdollarfr, input_parser=lambda *a: a)
 
 
+def _is_range_number(value):
+    # In a range, Excel counts only numbers (errors still propagate);
+    # text, logical values and empty cells are ignored.
+    return isinstance(value, XlError) or (
+        not isinstance(value, str) and is_number(value)
+    )
+
+
+def _npv_values(value, *args):
+    values = []
+    for arg in (value,) + args:
+        if isinstance(arg, np.ndarray) and arg.ndim > 0:
+            # A reference (including a single cell) or an array.
+            values.extend(flatten(arg, check=_is_range_number))
+        else:
+            # A direct scalar argument keeps the existing behaviour,
+            # e.g. a text representation of a number is counted.
+            values.extend(flatten((arg,)))
+    return tuple(values)
+
+
 def _xnpv(values, dates=None, min_date=0):
     err = get_error(dates, values)
     if not err and \
@@ -1270,7 +1291,7 @@ def xxnpv(rate, values, dates):
     return xnpv(rate, values, dates)
 
 
-FUNCTIONS['NPV'] = wrap_func(lambda r, v, *a: xnpv(r, tuple(flatten((v, a)))))
+FUNCTIONS['NPV'] = wrap_func(lambda r, v, *a: xnpv(r, _npv_values(v, *a)))
 FUNCTIONS['XNPV'] = wrap_func(xxnpv)
 
 
@@ -1400,7 +1421,7 @@ FUNCTIONS['NPER'] = wrap_ufunc(xnper, **_kw)
 def xirr(values, guess=0.1):
     with np.errstate(divide='ignore', invalid='ignore'):
         import numpy_financial as npf
-        res = npf.irr(tuple(flatten(text2num(replace_empty(values)).ravel())))
+        res = npf.irr(tuple(flatten(values, check=_is_range_number)))
         res = (not np.isfinite(res)) and Error.errors['#NUM!'] or res
 
         def _(g):
