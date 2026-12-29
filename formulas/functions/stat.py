@@ -42,6 +42,10 @@ def xfunc(*args, func=max, check=is_number, convert=None, default=0,
     if parse_args:
         args = parse_args(args)
     it = flatten(map(_convert_args, args), check=check)
+    if check is is_number:
+        # Direct text arguments were converted above. Text inside a range
+        # stays text, even if it looks numeric.
+        it = (v for v in it if not isinstance(v, str))
     default = [] if default is None else [default]
     return func(list(map(convert, it) if convert else it) or default)
 
@@ -168,7 +172,7 @@ def xcorrel(arr1, arr2):
 FUNCTIONS['CORREL'] = wrap_func(xcorrel)
 FUNCTIONS['COUNT'] = wrap_func(functools.partial(
     xfunc, func=len, _raise=False, default=None,
-    check=functools.partial(is_number, xl_return=False)
+    check=lambda v: not isinstance(v, str) and is_number(v, xl_return=False)
 ))
 FUNCTIONS['COUNTA'] = wrap_func(functools.partial(
     xfunc, check=is_not_empty, func=len, _raise=False, default=None

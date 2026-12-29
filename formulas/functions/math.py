@@ -439,7 +439,10 @@ def xsum(*args, func=np.sum):
             raise ValueError
         elif isinstance(a, bool):
             a = float(a)
-        inp.append(np.asarray(a).reshape(1, -1))
+        elif isinstance(a, np.ndarray):
+            # Ignore text cells in ranges, but retain direct numeric strings.
+            a = [v for v in a.ravel() if not isinstance(v, str)]
+        inp.append(np.asarray(a, dtype=object).reshape(1, -1))
     inp = to_number(clean_values(np.concatenate(inp, 1))).astype(float).ravel()
     return func(inp[~np.isnan(inp)])
 
