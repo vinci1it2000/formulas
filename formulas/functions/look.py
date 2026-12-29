@@ -20,7 +20,7 @@ from . import (
     parse_ranges, _text2num, replace_empty, raise_errors, COMPILING,
     wrap_impure_func, flatten, _convert2float, return_2d_func
 )
-from ..ranges import Ranges
+from ..ranges import Ranges, _get_indices_intersection
 from ..cell import CELL
 
 FUNCTIONS = {}
@@ -839,15 +839,72 @@ FUNCTIONS['_XLFN.SINGLE'] = FUNCTIONS['SINGLE'] = {
 }
 
 
-def _index(arrays, row_num, col_num, area_num, is_reference, is_array):
+def _to_index(num):
+    val = float(num)
+    if val < 0:
+        return -2
+    return int(val) - 1
+
+
+def _extract_range_value(rng, values):
+    if rng['name'] in values:
+        return values[rng['name']][1]
+    for src, val in values.values():
+        if src.get('sheet_id') == rng.get('sheet_id') and (
+            src['n1'] <= rng['n1'] and rng['n2'] <= src['n2'] and
+            int(src['r1']) <= int(rng['r1']) and
+            int(rng['r2']) <= int(src['r2'])
+        ):
+            r, c = _get_indices_intersection(src, rng)
+            return val[r, c]
+    return Ranges((rng,), values).value
+
+
+def _slice_range(rng, value, ref_values, row_num, col_num):
+    r_start = int(rng['r1']) or 1
+    n_start = rng['n1'] or 1
+    if row_num in (None, -1):
+        r1, r2 = str(rng['r1']), str(rng['r2'])
+        row_slice = slice(None)
+    else:
+        r1 = r2 = str(r_start + row_num)
+        row_slice = slice(row_num, row_num + 1)
+
+    if col_num in (None, -1):
+        n1, n2 = rng['n1'], rng['n2']
+        col_slice = slice(None)
+    else:
+        n1 = n2 = n_start + col_num
+        col_slice = slice(col_num, col_num + 1)
+
+    sub_rng = Ranges.format_range(
+        ('name', 'n1', 'n2'),
+        r1=r1, r2=r2, n1=n1, n2=n2, sheet_id=rng['sheet_id']
+    )
+    res = Ranges(values=dict(ref_values)).set_value(
+        sub_rng, value[row_slice, col_slice]
+    )
+    res._value = res.values[sub_rng['name']][1]
+    return res
+
+
+def _index(arrays, row_num, col_num, area_num, is_reference, is_array,
+           ranges=None, ref_values=None):
     err = get_error(row_num, col_num, area_num)
     if err:
         return err
-    area_num = int(area_num) - 1
+    row_num = replace_empty(row_num)
+    col_num = replace_empty(col_num)
+    area_num = replace_empty(area_num)
+    try:
+        area_num = _to_index(area_num)
+    except (ValueError, TypeError, OverflowError):
+        return Error.errors['#VALUE!']
     if area_num < 0:
         return Error.errors['#VALUE!']
     try:
         array = arrays[area_num]
+        rng = ranges[area_num] if ranges is not None else None
 
         if col_num is None:
             col_num = 1
@@ -860,61 +917,65 @@ def _index(arrays, row_num, col_num, area_num, is_reference, is_array):
                 col_num = None
 
         if row_num is not None:
-            row_num = int(row_num) - 1
+            row_num = _to_index(row_num)
             if row_num < -1:
                 return Error.errors['#VALUE!']
-            row_num = max(0, row_num)
 
         if col_num is not None:
-            col_num = int(col_num) - 1
+            col_num = _to_index(col_num)
             if col_num < -1:
                 return Error.errors['#VALUE!']
-            col_num = max(0, col_num)
+
+        if array is None:
+            return Error.errors['#REF!']
+
+        rows, cols = array.shape
+        if row_num not in (None, -1) and not 0 <= row_num < rows:
+            return Error.errors['#REF!']
+        if col_num not in (None, -1) and not 0 <= col_num < cols:
+            return Error.errors['#REF!']
+
+        if rng is not None:
+            return _slice_range(rng, array, ref_values, row_num, col_num)
+
+        if row_num in (None, -1) or col_num in (None, -1):
+            row_sel = (
+                slice(None) if row_num in (None, -1)
+                else slice(row_num, row_num + 1)
+            )
+            col_sel = (
+                slice(None) if col_num in (None, -1)
+                else slice(col_num, col_num + 1)
+            )
+            return array[row_sel, col_sel]
 
         val = array[row_num, col_num]
         return 0 if val is sh.EMPTY else val
     except (IndexError, TypeError):
         return Error.errors['#REF!']
+    except (ValueError, OverflowError):
+        return Error.errors['#VALUE!']
 
 
 def xindex(array, row_num, col_num=None, area_num=1):
     is_reference = isinstance(array, Ranges)
     if is_reference:
-        if array.is_set:
-            arrays = [Ranges((rng,), array.values).value
-                      for rng in array.ranges]
-        else:
-            from ..tokens.operand import _index2col
-            arrays = []
-            base = array.ranges[0]
-            sheet_id = base['sheet_id']
-            _name = f'{sheet_id}!%s' if sheet_id else '%s'
-            for rng in array.ranges:
-                arr = []
-                rngs = Ranges((rng,), array.values)
-                value = rngs.value
-                for r in range(int(rng['r1']), int(rng['r2']) + 1):
-                    row = []
-                    arr.append(row)
-                    for n in range(rng['n1'], rng['n2'] + 1):
-                        c = _index2col(n)
-                        ref = '{}{}'.format(c, r)
-                        name = _name % ref
-                        row.append(Ranges(values=dict(array.values)).set_value({
-                            'r1': r, 'r2': r, 'c1': c, 'c2': c, 'n1': n,
-                            'n2': n,
-                            'ref': ref, 'name': name, 'sheet_id': sheet_id
-                        }, value[r - int(base['r1']), n - base['n1']]))
-
-                arrays.append(np.asarray(arr, object))
+        if not array.ranges:
+            return Error.errors['#NULL!']
+        arrays = [_extract_range_value(rng, array.values)
+                  for rng in array.ranges]
+        ranges = array.ranges
+        ref_values = array.values
     else:
         arrays = [array]
+        ranges = None
+        ref_values = None
 
     row_num, col_num, area_num = parse_ranges(row_num, col_num, area_num)[0]
 
-    res = np.vectorize(_index, excluded={0}, otypes=[object])(
+    res = np.vectorize(_index, excluded={0, 4, 5, 6, 7}, otypes=[object])(
         arrays, row_num, col_num, area_num, is_reference,
-        isinstance(row_num, np.ndarray)
+        isinstance(row_num, np.ndarray), ranges, ref_values
     )
     if not res.shape or res.shape == (1, 1):
         res = res.reshape(1, 1)
@@ -922,6 +983,14 @@ def xindex(array, row_num, col_num=None, area_num=1):
             res = res[0, 0]
         elif isinstance(res[0, 0], Ranges):
             return res[0, 0]
+    else:
+        for idx, val in np.ndenumerate(res):
+            if isinstance(val, Ranges):
+                val = val.value.flat[0]
+                res[idx] = 0 if val is sh.EMPTY else val
+            elif isinstance(val, np.ndarray):
+                val = val.flat[0]
+                res[idx] = 0 if val is sh.EMPTY else val
     return res.view(Array)
 
 
