@@ -575,13 +575,18 @@ def xrept(text, number_times):
 FUNCTIONS['REPT'] = wrap_ufunc(xrept, **_kw0)
 
 
+def xtrim(text):
+    # Like Excel, remove only spaces and keep one between words.
+    return ' '.join(filter(None, text.split(' ')))
+
+
 def xright(from_str, num_chars=1):
     res = xleft(_str(from_str)[::-1], num_chars)
     return res if isinstance(res, XlError) else res[::-1]
 
 
 FUNCTIONS['RIGHT'] = FUNCTIONS['RIGHTB'] = wrap_ufunc(xright, **_kw0)
-FUNCTIONS['TRIM'] = wrap_ufunc(str.strip, **_kw1)
+FUNCTIONS['TRIM'] = wrap_ufunc(xtrim, **_kw1)
 FUNCTIONS['UPPER'] = wrap_ufunc(str.upper, **_kw1)
 
 
