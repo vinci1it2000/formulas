@@ -338,11 +338,14 @@ FUNCTIONS['RAND'] = {
 def xrandbetween(bottom, top):
     if isinstance(bottom, bool) or isinstance(top, bool):
         return Error.errors['#VALUE!']
+    # Excel truncates both bounds to integers and returns an integer
+    # between them, inclusive of both ends.
+    bottom, top = int(bottom), int(top)
     dx = top - bottom
     if dx < 0:
         return Error.errors['#NUM!']
 
-    return bottom + dx * np.random.rand()
+    return bottom + min(dx, int(np.random.rand() * (dx + 1)))
 
 
 FUNCTIONS['RANDBETWEEN'] = wrap_ufunc(xrandbetween, input_parser=lambda *a: a)
