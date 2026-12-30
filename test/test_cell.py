@@ -1088,6 +1088,8 @@ class TestCell(unittest.TestCase):
         }, "<Ranges>(A1)=[[' sun  come']]"),
         ('A1', '=TEXTJOIN(" ",TRUE, "The", "sun", "will", "come.")', {},
          "<Ranges>(A1)=[['The sun will come.']]"),
+        ('A1', '=TRIM("  a   b    c  ")', {}, "<Ranges>(A1)=[['a b c']]"),
+        ('A1', '=TRIM(A2)', {'A2': ('   ',)}, "<Ranges>(A1)=[['']]"),
         ('A1:B2', '=FILTER({#VALUE!,2,"b",0;"a",3,"b",4.3},{FALSE,-2,0,4.1})',
          {}, "<Ranges>(A1:B2)=[[2 0]\n [3 4.3]]"),
         ('A1', '=FILTER({"a",2.1,"b",4.1},{FALSE,FALSE,FALSE,FALSE})', {},
