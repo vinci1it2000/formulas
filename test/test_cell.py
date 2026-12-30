@@ -9,10 +9,12 @@ import time
 import unittest
 
 import ddt
+import numpy as np
 import schedula as sh
 from formulas.cell import Cell
 from formulas.functions import Error
 from formulas.functions.date import DEFAULT_DATE
+from formulas.functions.math import FUNCTIONS as MATH_FUNCTIONS, xrandbetween
 
 DEFAULT_DATE[0] = 2019
 
@@ -1994,3 +1996,29 @@ class TestCell(unittest.TestCase):
         out = str(dsp()[cell.output])
         time.sleep(dt)
         self.assertNotEqual(out, str(dsp()[cell.output]))
+
+    def test_randbetween(self):
+        # Excel's RANDBETWEEN returns an integer, inclusive of both bounds.
+        np.random.seed(42)
+        values = [xrandbetween(1, 10) for _ in range(500)]
+        self.assertTrue(all(isinstance(v, int) for v in values))
+        self.assertTrue(all(1 <= v <= 10 for v in values))
+        self.assertEqual(min(values), 1)
+        self.assertEqual(max(values), 10)
+        # Equal and fractional bounds are truncated like in Excel.
+        self.assertEqual(xrandbetween(5, 5), 5)
+        np.random.seed(42)
+        values = [xrandbetween(1.9, 3.9) for _ in range(100)]
+        self.assertTrue(all(v in (1, 2, 3) for v in values))
+        # Errors are preserved.
+        self.assertEqual(str(xrandbetween(10, 1)), '#NUM!')
+        self.assertEqual(str(xrandbetween(True, 10)), '#VALUE!')
+        # Array syntax also returns integers.
+        np.random.seed(42)
+        res = MATH_FUNCTIONS['RANDBETWEEN'](
+            np.array([[1.0, 5.0]]), np.array([[10.0, 5.0]])
+        )
+        self.assertTrue(all(
+            isinstance(v, int) for v in np.asarray(res, object).ravel()
+        ))
+        self.assertEqual(np.asarray(res, object)[0, 1], 5)
